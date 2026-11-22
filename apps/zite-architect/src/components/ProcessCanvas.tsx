@@ -11,7 +11,7 @@ import {
   GetProcessGraphOutputType,
   GetProcessesOutputType,
 } from 'zitejs/api';
-import { ArrowLeft, Share2, Plus, Copy, FilePlus, Layers, Trash2, Settings, PlayCircle, GraduationCap, Radio, ChevronDown, ChevronRight, HelpCircle, Check, Columns2, Eye } from 'lucide-react';
+import { ArrowLeft, Share2, Plus, Copy, FilePlus, Layers, Trash2, Settings, PlayCircle, GraduationCap, Radio, ChevronDown, ChevronRight, HelpCircle, Check, Columns2, Eye, Wand2 } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@project/components/ui/popover';
 import { Input } from '@project/components/ui/input';
 import {
@@ -74,6 +74,7 @@ import { hoursFromSteps, overviewFromSteps } from '@/lib/overview';
 import CompareVersions from './CompareVersions';
 import WatchLive from './WatchLive';
 import EditWithClaude from './EditWithClaude';
+import SkillDialog from './SkillDialog';
 import claudeLogo from '../assets/logos/claude.svg';
 import Train from './Train';
 import ShareDialog from './ShareDialog';
@@ -121,6 +122,8 @@ export default function ProcessCanvas() {
   const [trainOpen, setTrainOpen] = useState(false);
   /** Describing a change to hand to Claude. */
   const [claudeOpen, setClaudeOpen] = useState(false);
+  /** Turning part of the version on screen into an AI Skill. Everyone can use it. */
+  const [skillOpen, setSkillOpen] = useState(false);
   /** The "make this version live" confirmation, and the day it goes live. */
   const [makeLiveOpen, setMakeLiveOpen] = useState(false);
   const [liveDay, setLiveDay] = useState('');
@@ -507,6 +510,12 @@ export default function ProcessCanvas() {
             </Button>
           )}
 
+          {graph?.version && (
+            <Button size="sm" variant="outline" className="h-8" onClick={() => setSkillOpen(true)}>
+              <Wand2 className="mr-1.5 h-3.5 w-3.5 text-primary" /> Automate with a Skill
+            </Button>
+          )}
+
           {canEdit && (
             <Button size="sm" variant="outline" className="h-8" onClick={() => setClaudeOpen(true)}>
               <img src={claudeLogo} alt="" className="mr-1.5 h-3.5 w-3.5" /> Edit with Claude
@@ -806,6 +815,20 @@ export default function ProcessCanvas() {
               versionState: graph.version.state,
             }}
             onClose={() => setClaudeOpen(false)}
+          />
+        )}
+
+        {skillOpen && process && graph?.version && (
+          <SkillDialog
+            ctx={{
+              processName: process.name,
+              processDescription: process.description ?? '',
+              versionName: graph.version.name,
+              versionState: graph.version.state,
+              steps: graph.steps,
+              connections: graph.connections,
+            }}
+            onClose={() => setSkillOpen(false)}
           />
         )}
 
