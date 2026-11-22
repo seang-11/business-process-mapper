@@ -1,46 +1,52 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { getProcesses, GetProcessesOutputType } from 'zitejs/api';
-import { logout } from 'zitejs/auth';
-import { ChevronDown, Keyboard, LogOut, Network, Search } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@project/components/ui/dropdown-menu';
+import { Menu } from 'lucide-react';
+import { Sheet, SheetContent, SheetTitle } from '@project/components/ui/sheet';
 import { useMe } from '@/lib/me';
 import { useTrackTrail } from '@/lib/backTrail';
 import CommandMenu from './CommandMenu';
 import ShortcutsDialog from './ShortcutsDialog';
-import PreviewSwitcher from './PreviewSwitcher';
+import Sidebar from './Sidebar';
 import { PageError } from './PageState';
 
 type ProcessRow = GetProcessesOutputType['processes'][number];
 
-const ACCESS_WORD: Record<string, string> = { admin: 'Admin', viewer: 'Viewer' };
-
-const initialsOf = (name: string) =>
-  name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?';
+const COLLAPSE_KEY = 'bpm_sidebar_collapsed';
 
 const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
 export const MOD_KEY = isMac ? '⌘' : 'Ctrl';
 
 /**
- * The frame around every page: one navigation bar along the top, with search,
- * the admin's View as switcher, and your profile and sign out at the right.
- * Pages get the whole width underneath, so a process map is never squeezed.
+ * The frame around every page: a slim sidebar on the left with the workspace
+ * and your account, search, the pages, and the admin's preview switcher.
+ * It collapses to icons (press [) so a process map gets almost the full width.
  */
 export default function AppShell() {
-  const navigate = useNavigate();
   const location = useLocation();
-  const { me, isAdmin, canEdit } = useMe();
+  const { canEdit } = useMe();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(COLLAPSE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, c ? '0' : '1');
+      } catch {
+        /* it just opens expanded next time */
+      }
+      return !c;
+    });
+  }, []);
   const [processes, setProcesses] = useState<ProcessRow[]>([]);
 
   // The process list feeds the Cmd+K menu. It refreshes as you move around,
@@ -91,135 +97,78 @@ export default function AppShell() {
         e.preventDefault();
         setShortcutsOpen(true);
       }
+      if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '[') {
+        e.preventDefault();
+        toggleCollapsed();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [canEdit]);
+  }, [canEdit, toggleCollapsed]);
 
   const sorted = useMemo(() => [...processes].sort((a, b) => a.name.localeCompare(b.name)), [processes]);
 
-  // Home covers the list of processes, the elements tab, and any process or element opened from them.
-  const onHome =
-    location.pathname === '/' ||
-    location.pathname.startsWith('/process/') ||
-    location.pathname.startsWith('/element/') ||
-    location.pathname.startsWith('/view/');
-
-  const links: { to: string; label: string; active: boolean }[] = [
-    { to: '/', label: 'Home', active: onHome },
-    { to: '/brain', label: 'Brain', active: location.pathname === '/brain' },
-    { to: '/roles', label: 'Roles', active: location.pathname.startsWith('/roles') },
-    { to: '/training', label: 'Training', active: location.pathname === '/training' },
-    // Follows the preview: an admin previewing as a viewer sees what a viewer sees.
-    ...(isAdmin ? [{ to: '/team', label: 'Team and access', active: location.pathname === '/team' }] : []),
-  ];
-
-  const name = me?.name || me?.email || 'You';
-  const access = ACCESS_WORD[me?.access ?? 'viewer'];
-
   return (
-    <div className="flex h-screen flex-col bg-[hsl(220_20%_98.5%)] print:block print:h-auto print:bg-white">
-      <header className="z-30 flex h-14 shrink-0 print:hidden items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur md:px-6">
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          aria-label="Home"
-          className="flex shrink-0 items-center gap-2.5"
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-[0_2px_8px_hsl(var(--primary)/0.35)]">
-            <Network className="h-[18px] w-[18px]" />
-          </span>
-          <span className="hidden text-[15px] font-semibold tracking-tight lg:block">Process Mapper</span>
-        </button>
+    <div className="flex h-screen bg-[hsl(220_14%_95.5%)] print:block print:h-auto print:bg-white">
+      <aside
+        className={`hidden shrink-0 transition-[width] duration-200 ease-out md:block print:hidden ${collapsed ? 'w-[52px]' : 'w-[232px]'}`}
+      >
+        <Sidebar
+          collapsed={collapsed}
+          modKey={MOD_KEY}
+          onToggle={toggleCollapsed}
+          onSearch={() => setMenuOpen(true)}
+          onShortcuts={() => setShortcutsOpen(true)}
+        />
+      </aside>
 
-        <nav className="ml-1 flex min-w-0 items-center gap-0.5 overflow-x-auto md:ml-3" aria-label="Main">
-          {links.map((l) => (
-            <NavLink
-              key={l.to}
-              to={l.to}
-              end={l.to === '/'}
-              className={() =>
-                `shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                  l.active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                }`
-              }
-            >
-              {l.label}
-            </NavLink>
-          ))}
-        </nav>
-
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          {canEdit && (
+      <div className="flex min-w-0 flex-1 flex-col md:py-2 md:pr-2 print:block print:p-0">
+        {/* Phones: a slim bar with the menu, the drawer holds the same sidebar. */}
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 md:hidden print:hidden">
           <button
             type="button"
-            onClick={() => setMenuOpen(true)}
-            title={`Search or jump to (${MOD_KEY}+K)`}
-            className="flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-2.5 text-sm text-muted-foreground shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-colors hover:border-primary/30 hover:text-foreground md:w-52"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open menu"
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/[0.05]"
           >
-            <Search className="h-4 w-4 shrink-0" />
-            <span className="hidden flex-1 text-left md:block">Search</span>
-            <kbd className="hidden rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium md:block">
-              {MOD_KEY} K
-            </kbd>
+            <Menu className="h-4 w-4" />
           </button>
-          )}
+          <span className="text-[13px] font-semibold tracking-tight">Process Mapper</span>
+        </header>
 
-          <PreviewSwitcher />
+        <main className="min-h-0 flex-1 overflow-y-auto bg-[hsl(220_20%_98.5%)] md:rounded-lg md:border md:border-border md:shadow-[0_1px_2px_rgba(16,24,40,0.04)] print:overflow-visible print:border-0 print:shadow-none">
+          {/* A crash on one page shows a calm message here instead of a blank screen. */}
+          <ErrorBoundary
+            key={location.pathname}
+            fallbackRender={({ resetErrorBoundary }) => (
+              <div className="mx-auto max-w-xl px-8 py-16">
+                <PageError
+                  message="This page hit a problem. Your work is safe. Try again, or go back Home."
+                  onRetry={resetErrorBoundary}
+                />
+              </div>
+            )}
+          >
+            <Outlet />
+          </ErrorBoundary>
+        </main>
+      </div>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label="Your profile"
-                className="flex h-9 items-center gap-2 rounded-lg pl-1 pr-2 transition-colors hover:bg-muted"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
-                  {initialsOf(name)}
-                </span>
-                <ChevronDown className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuLabel className="font-normal">
-                <span className="block truncate text-sm font-semibold">{name}</span>
-                {me?.email && me.email !== name && (
-                  <span className="block truncate text-xs text-muted-foreground">{me.email}</span>
-                )}
-                <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                  {access}
-                </span>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => setShortcutsOpen(true)}>
-                <Keyboard className="mr-2 h-4 w-4" /> Keyboard shortcuts
-                <kbd className="ml-auto rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium">?</kbd>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => logout()}>
-                <LogOut className="mr-2 h-4 w-4" /> Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </header>
-
-      <main className="min-h-0 flex-1 overflow-y-auto print:overflow-visible">
-        {/* A crash on one page shows a calm message here instead of a blank screen. */}
-        <ErrorBoundary
-          key={location.pathname}
-          fallbackRender={({ resetErrorBoundary }) => (
-            <div className="mx-auto max-w-xl px-8 py-16">
-              <PageError
-                message="This page hit a problem. Your work is safe. Try again, or go back Home."
-                onRetry={resetErrorBoundary}
-              />
-            </div>
-          )}
-        >
-          <Outlet />
-        </ErrorBoundary>
-      </main>
+      <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <SheetContent side="left" className="w-[260px] bg-[hsl(220_14%_95.5%)] p-0">
+          <SheetTitle className="sr-only">Menu</SheetTitle>
+          <Sidebar
+            collapsed={false}
+            modKey={MOD_KEY}
+            onSearch={() => {
+              setDrawerOpen(false);
+              setMenuOpen(true);
+            }}
+            onShortcuts={() => setShortcutsOpen(true)}
+            onNavigate={() => setDrawerOpen(false)}
+          />
+        </SheetContent>
+      </Sheet>
 
       <CommandMenu
         open={menuOpen}

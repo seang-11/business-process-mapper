@@ -17,6 +17,7 @@ const SECTIONS: { title: string; rows: Row[] }[] = [
     rows: [
       { keys: [MOD, 'K'], does: 'Open the menu: jump to any process or element, or run a command' },
       { keys: ['?'], does: 'Show this list' },
+      { keys: ['['], does: 'Collapse or expand the sidebar' },
       { keys: ['Esc'], does: 'Close a window or the menu' },
     ],
   },
